@@ -28,6 +28,13 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      fluentd:
+        condition: service_healthy
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: host.docker.internal:24224
+        tag: xe-service
 
   khach-service:
     build: ../khach-service
@@ -41,6 +48,13 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      fluentd:
+        condition: service_healthy
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: host.docker.internal:24224
+        tag: khach-service
 
   hopdong-service:
     build: ../hopdong-service
@@ -55,9 +69,19 @@ services:
     ports:
       - "8083:8083"
     depends_on:
-      - xe-service
-      - khach-service
-      - bangiao-service
+      xe-service:
+        condition: service_started
+      khach-service:
+        condition: service_started
+      bangiao-service:
+        condition: service_started
+      fluentd:
+        condition: service_healthy
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: host.docker.internal:24224
+        tag: hopdong-service
 
   bangiao-service:
     build: ../bangiao-service
@@ -71,18 +95,98 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      fluentd:
+        condition: service_healthy
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: host.docker.internal:24224
+        tag: bangiao-service
 
   gateway:
     build: ../gateway
     container_name: thuexe-gateway
-    # Đã xóa toàn bộ biến môi trường vì route đã nằm trong application.yml
     ports:
       - "8080:8080"
+    depends_on:
+      xe-service:
+        condition: service_started
+      khach-service:
+        condition: service_started
+      hopdong-service:
+        condition: service_started
+      bangiao-service:
+        condition: service_started
+      fluentd:
+        condition: service_healthy
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: host.docker.internal:24224
+        tag: gateway
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: thuexe-prometheus
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
     depends_on:
       - xe-service
       - khach-service
       - hopdong-service
       - bangiao-service
 
+  grafana:
+    image: grafana/grafana:latest
+    container_name: thuexe-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    depends_on:
+      - prometheus
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:7.17.15
+    container_name: thuexe-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+    volumes:
+      - esdata:/usr/share/elasticsearch/data
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:7.17.15
+    container_name: thuexe-kibana
+    environment:
+      - ELASTICSEARCH_HOSTS=http://thuexe-elasticsearch:9200
+      - "NODE_OPTIONS=--max-old-space-size=768"
+    ports:
+      - "5601:5601"
+    depends_on:
+      - elasticsearch
+
+  fluentd:
+    build: ./fluentd
+    container_name: thuexe-fluentd
+    ports:
+      - "24224:24224"
+    volumes:
+      - ./fluentd/fluent.conf:/fluentd/etc/fluent.conf
+    depends_on:
+      - elasticsearch
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 24224 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
 volumes:
   pgdata:
+  esdata:

@@ -1,0 +1,23 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: 'xe-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['thuexe-xe:8081']
+
+  - job_name: 'khach-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['thuexe-khach:8082']
+
+  - job_name: 'hopdong-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['thuexe-hopdong:8083']
+
+  - job_name: 'bangiao-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['thuexe-bangiao:8084']
